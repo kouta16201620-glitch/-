@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="買い物リスト">
+<meta name="theme-color" content="#080818">
+<title>買い物リスト</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --today-color: #6366f1;
+    --today-accent: #818cf8;
+    --later-color: #0ea5e9;
+    --later-accent: #38bdf8;
+    --bg: #080818;
+    --surface: rgba(255,255,255,0.045);
+    --border: rgba(255,255,255,0.09);
+    --text: #f1f5f9;
+    --muted: #64748b;
+    --dimmed: #334155;
+    --font: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif;
+  }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); overscroll-behavior: none; }
+  body { background: linear-gradient(160deg, #080818 0%, #0f0f28 50%, #080818 100%); min-height: 100vh; }
+  ::-webkit-scrollbar { display: none; }
+  button { font-family: var(--font); cursor: pointer; }
+  input, select, textarea { font-family: var(--font); }
+
+  /* ── LAYOUT ── */
+  #app { max-width: 430px; margin: 0 auto; min-height: 100vh; position: relative; padding-bottom: 110px; }
+
+  /* ── TABS ── */
+  #tabs {
+    display: flex;
+    background: rgba(0,0,0,0.5);
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    position: sticky; top: 0; z-index: 60;
+  }
+  .tab {
+    flex: 1; padding: 14px 8px 12px;
+    background: transparent; border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted); font-size: 13px; font-weight: 400;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    transition: all 0.2s;
+  }
+  .tab.active { color: #fff; font-weight: 700; background: rgba(255,255,255,0.04); }
+  .tab.active[data-list="today"] { border-bottom-color: var(--today-color); }
+  .tab.active[data-list="later"] { border-bottom-color: var(--later-color); }
+  .tab-emoji { font-size: 17px; }
+  .tab-badge {
+    background: rgba(255,255,255,0.12); border-radius: 10px;
+    padding: 1px 6px; font-size: 10px; font-weight: 700; color: #fff;
+  }
+  .tab.active[data-list="today"] .tab-badge { background: var(--today-color); }
+  .tab.active[data-list="later"] .tab-badge { background: var(--later-color); }
+
+  /* ── HEADER ── */
+  #header {
+    background: rgba(255,255,255,0.02);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    padding: 14px 18px 11px;
+    position: sticky; top: 49px; z-index: 50;
+  }
+  #header-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 11px; gap: 8px; }
+  #header-desc { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px; }
+  #header-count { font-size: 12px; color: var(--muted); }
+  #header-actions { display: flex; gap: 5px; flex-shrink: 0; }
+  .hbtn {
+    border: none; border-radius: 9px; padding: 6px 9px;
+    font-size: 10px; font-weight: 600; white-space: nowrap;
+  }
+  #btn-move-done { background: rgba(14,165,233,0.12); border: 1px solid rgba(14,165,233,0.25); color: #38bdf8; display: none; }
+  #btn-clear-done { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.25); color: #f87171; display: none; }
+  #btn-toggle-done { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); color: var(--muted); }
+
+  /* Search */
+  #search-wrap { position: relative; margin-bottom: 10px; }
+  #search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 14px; pointer-events: none; }
+  #search {
+    width: 100%; background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.09); border-radius: 12px;
+    padding: 9px 12px 9px 34px; color: var(--text); font-size: 14px; outline: none;
+    transition: border-color 0.2s;
+  }
+  #search:focus { border-color: var(--today-color); }
+  #search::placeholder { color: var(--dimmed); }
+
+  /* Category pills */
+  #cats { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; }
+  .cat-pill {
+    flex-shrink: 0; border-radius: 20px; padding: 5px 11px;
+    font-size: 12px; font-weight: 400; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(255,255,255,0.05); color: var(--muted);
+    transition: all 0.18s; white-space: nowrap;
+  }
+  .cat-pill.active { color: #fff; font-weight: 700; }
+  .cat-count { border-radius: 8px; padding: 1px 5px; font-size: 10px; margin-left: 4px; background: rgba(255,255,255,0.1); }
+  .cat-pill.active .cat-count { background: rgba(255,255,255,0.25); }
+
+  /* ── SORT BAR ── */
+  #sort-bar { display: flex; gap: 5px; padding: 9px 18px 0; align-items: center; }
+  #sort-bar span { font-size: 10px; color: var(--dimmed); }
+  .sort-btn {
+    background: transparent; border: 1px solid transparent; border-radius: 8px;
+    padding: 3px 8px; color: var(--dimmed); font-size: 11px;
+  }
+  .sort-btn.active { color: var(--today-accent); border-color: var(--today-color); background: rgba(99,102,241,0.15); }
+
+  /* ── ITEM LIST ── */
+  #list { padding: 10px 16px; display: flex; flex-direction: column; gap: 9px; }
+  .item-wrap { position: relative; }
+  .item-actions-bg {
+    position: absolute; right: 0; top: 0; bottom: 0;
+    display: flex; align-items: center; padding-right: 4px; gap: 5px;
+  }
+  .move-btn {
+    border: none; border-radius: 11px; padding: 8px 11px;
+    font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap;
+  }
+  .item-card {
+    background: linear-gradient(135deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.02) 100%);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 15px; padding: 12px 13px;
+    display: flex; align-items: center; gap: 11px;
+    transition: transform 0.22s ease, opacity 0.2s, background 0.2s;
+    position: relative; z-index: 6;
+  }
+  .item-card.done {
+    background: rgba(8,8,24,0.6);
+    border-color: rgba(255,255,255,0.05);
+    opacity: 0.5;
+  }
+  .item-card.revealed { transform: translateX(-120px); }
+  .chk {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.18);
+    background: transparent; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 13px; font-weight: 700;
+    transition: all 0.18s;
+  }
+  .chk.checked { border-color: var(--chk-color); background: var(--chk-color); }
+  .item-info { flex: 1; min-width: 0; }
+  .item-name {
+    font-weight: 600; font-size: 15px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .item-name.done { text-decoration: line-through; color: var(--dimmed); }
+  .item-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .qty-badge {
+    border-radius: 6px; padding: 1px 7px;
+    font-size: 11px; font-weight: 700;
+  }
+  .item-note { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+  .item-btns { display: flex; gap: 5px; flex-shrink: 0; }
+  .ibtn {
+    width: 31px; height: 31px; border-radius: 9px;
+    border: 1px solid rgba(255,255,255,0.09);
+    background: rgba(255,255,255,0.05);
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+  .ibtn.del { background: rgba(239,68,68,0.07); border-color: rgba(239,68,68,0.18); }
+  .ibtn.more { font-size: 16px; font-weight: 700; color: var(--muted); }
+  .ibtn.more.open { color: var(--later-accent); background: rgba(14,165,233,0.1); border-color: rgba(14,165,233,0.3); }
+
+  /* Empty state */
+  #empty {
+    text-align: center; padding: 56px 20px;
+    color: var(--dimmed); display: none;
+    animation: fadeIn 0.3s ease;
+  }
+  #empty.show { display: block; }
+  #empty-icon { font-size: 52px; margin-bottom: 12px; }
+  #empty-title { font-size: 15px; color: #475569; margin-bottom: 6px; }
+  #empty-sub { font-size: 12px; }
+
+  /* Cross-list link */
+  #cross-link {
+    background: rgba(255,255,255,0.03);
+    border-radius: 14px; padding: 12px 16px;
+    color: var(--later-accent); font-size: 13px;
+    text-align: center; margin-top: 4px; display: none;
+    border: 1px dashed rgba(14,165,233,0.3);
+  }
+  #cross-link.show { display: block; }
+  #cross-badge { background: rgba(14,165,233,0.2); border-radius: 8px; padding: 1px 7px; font-size: 11px; font-weight: 700; margin-left: 8px; }
+
+  /* ── FAB ── */
+  #fab {
+    position: fixed; bottom: 26px; right: calc(50% - 215px + 18px);
+    width: 56px; height: 56px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--today-color), var(--today-accent));
+    border: none;
+    box-shadow: 0 8px 28px rgba(99,102,241,0.5);
+    font-size: 26px; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 60; transition: background 0.3s, box-shadow 0.3s;
+  }
+  #fab.later-mode {
+    background: linear-gradient(135deg, var(--later-color), var(--later-accent));
+    box-shadow: 0 8px 28px rgba(14,165,233,0.5);
+  }
+
+  /* ── PROGRESS ── */
+  #progress-bar {
+    position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 430px;
+    padding: 9px 20px 14px;
+    background: rgba(8,8,24,0.93); backdrop-filter: blur(20px);
+    border-top: 1px solid rgba(255,255,255,0.07); z-index: 55;
+    display: none;
+  }
+  #progress-bar.show { display: block; }
+  #prog-labels { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 11px; color: var(--muted); }
+  #prog-pct { color: var(--today-accent); font-weight: 700; }
+  #prog-track { height: 5px; background: rgba(255,255,255,0.07); border-radius: 3px; overflow: hidden; }
+  #prog-fill { height: 100%; background: linear-gradient(90deg, var(--today-color), var(--today-accent)); border-radius: 3px; width: 0%; transition: width 0.4s ease; box-shadow: 0 0 10px rgba(99,102,241,0.6); }
+
+  /* ── MODALS ── */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+    z-index: 150; display: flex; align-items: flex-end; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.22s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal-sheet {
+    background: #111128; border-radius: 22px 22px 0 0;
+    padding: 22px 20px 44px; width: 100%; max-width: 430px;
+    border: 1px solid rgba(255,255,255,0.09); border-bottom: none;
+    transform: translateY(100%); transition: transform 0.28s ease;
+    max-height: 90vh; overflow-y: auto;
+  }
+  .modal-overlay.open .modal-sheet { transform: translateY(0); }
+  .modal-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
+  .modal-title { font-size: 17px; font-weight: 700; color: var(--text); }
+  .modal-sub { font-size: 11px; font-weight: 600; margin-top: 3px; }
+  .close-btn {
+    background: rgba(255,255,255,0.07); border: none; border-radius: 10px;
+    padding: 6px 12px; color: var(--muted); font-size: 17px;
+  }
+  .form-group { margin-bottom: 14px; }
+  .form-label { font-size: 11px; color: var(--muted); font-weight: 700; display: block; margin-bottom: 6px; letter-spacing: 0.4px; }
+  .form-input {
+    width: 100%; background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+    padding: 11px 13px; color: var(--text); font-size: 15px;
+    outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    font-family: var(--font);
+  }
+  .form-input:focus { border-color: var(--today-color); box-shadow: 0 0 0 3px rgba(99,102,241,0.15); }
+  .form-input::placeholder { color: var(--dimmed); }
+  .form-row { display: flex; gap: 10px; }
+  .form-row .form-group { flex: 1; }
+  .cat-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+  .cat-btn {
+    border-radius: 10px; padding: 7px 11px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    color: var(--muted); font-size: 12px; font-weight: 400;
+    transition: all 0.18s; font-family: var(--font);
+  }
+  .cat-btn.active { color: #fff; font-weight: 700; }
+  .submit-btn {
+    width: 100%; padding: 14px; border-radius: 14px; border: none;
+    font-size: 15px; font-weight: 700; color: #fff;
+    background: linear-gradient(135deg, var(--today-color), var(--today-accent));
+    box-shadow: 0 4px 18px rgba(99,102,241,0.4);
+    margin-top: 4px; transition: opacity 0.2s, box-shadow 0.2s;
+    font-family: var(--font);
+  }
+  .submit-btn:disabled { background: rgba(255,255,255,0.07); color: var(--dimmed); box-shadow: none; }
+
+  /* Confirm dialog */
+  #confirm-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+    z-index: 200; display: flex; align-items: center; justify-content: center;
+    padding: 0 30px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  #confirm-overlay.open { opacity: 1; pointer-events: all; }
+  #confirm-box {
+    background: #151530; border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px; padding: 24px; width: 100%; max-width: 320px;
+    transform: scale(0.92); transition: transform 0.2s;
+    text-align: center;
+  }
+  #confirm-overlay.open #confirm-box { transform: scale(1); }
+  #confirm-icon { font-size: 36px; margin-bottom: 10px; }
+  #confirm-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+  #confirm-desc { font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.6; }
+  #confirm-desc strong { color: var(--text); }
+  #confirm-btns { display: flex; gap: 10px; }
+  .cnf-btn {
+    flex: 1; padding: 12px; border-radius: 12px; border: none;
+    font-size: 14px; font-weight: 700; font-family: var(--font);
+  }
+  .cnf-cancel { background: rgba(255,255,255,0.06); color: var(--muted); }
+  .cnf-ok { color: #fff; }
+
+  /* Animations */
+  @keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes slideUp { from { transform:translateY(100%); opacity:0; } to { transform:translateY(0); opacity:1; } }
+  .item-wrap { animation: fadeIn 0.22s ease; }
+
+  /* select arrow */
+  select { -webkit-appearance: none; appearance: none; }
+  select option { background: #1a1a3a; color: var(--text); }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TABS -->
+  <div id="tabs">
+    <button class="tab active" data-list="today" onclick="switchList('today')">
+      <span class="tab-emoji">🛒</span>
+      <span>今日の買い物</span>
+      <span class="tab-badge" id="badge-today">0</span>
+    </button>
+    <button class="tab" data-list="later" onclick="switchList('later')">
+      <span class="tab-emoji">📋</span>
+      <span>あとで買う</span>
+      <span class="tab-badge" id="badge-later">0</span>
+    </button>
+  </div>
+
+  <!-- HEADER -->
+  <div id="header">
+    <div id="header-top">
+      <div>
+        <div id="header-desc"></div>
+        <div id="header-count"></div>
+      </div>
+      <div id="header-actions">
+        <button class="hbtn" id="btn-move-done" onclick="moveAllDoneToLater()">済みを後回し</button>
+        <button class="hbtn" id="btn-clear-done" onclick="clearDone()">済みを削除</button>
+        <button class="hbtn" id="btn-toggle-done" onclick="toggleShowDone()">済み非表示</button>
+      </div>
+    </div>
+    <div id="search-wrap">
+      <span id="search-icon">🔍</span>
+      <input id="search" type="search" placeholder="商品を検索..." oninput="render()">
+    </div>
+    <div id="cats"></div>
+  </div>
+
+  <!-- SORT -->
+  <div id="sort-bar">
+    <span>並び:</span>
+    <button class="sort-btn active" data-sort="added" onclick="setSort('added')">追加順</button>
+    <button class="sort-btn" data-sort="name" onclick="setSort('name')">名前順</button>
+    <button class="sort-btn" data-sort="category" onclick="setSort('category')">カテゴリ順</button>
+  </div>
+
+  <!-- LIST -->
+  <div id="list">
+    <div id="empty">
+      <div id="empty-icon"></div>
+      <div id="empty-title"></div>
+      <div id="empty-sub"></div>
+    </div>
+    <button id="cross-link" onclick="switchToOther()"></button>
+  </div>
+
+  <!-- FAB -->
+  <button id="fab" onclick="openAdd()">＋</button>
+
+  <!-- PROGRESS -->
+  <div id="progress-bar">
+    <div id="prog-labels"><span>今日の購入進捗</span><span id="prog-pct"></span></div>
+    <div id="prog-track"><div id="prog-fill"></div></div>
+  </div>
+</div>
+
+<!-- ADD/EDIT MODAL -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+  <div class="modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="modal-title">➕ 商品を追加</div>
+        <div class="modal-sub" id="modal-sub"></div>
+      </div>
+      <button class="close-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">商品名 *</label>
+      <input class="form-input" id="f-name" type="text" placeholder="例：牛乳、りんご..." oninput="updateSubmit()" onkeydown="if(event.key==='Enter')submitForm()">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">数量</label>
+        <input class="form-input" id="f-qty" type="number" min="1" value="1">
+      </div>
+      <div class="form-group">
+        <label class="form-label">単位</label>
+        <select class="form-input" id="f-unit">
+          <option>個</option><option>本</option><option>袋</option><option>缶</option>
+          <option>箱</option><option>パック</option><option>g</option><option>kg</option>
+          <option>ml</option><option>L</option><option>枚</option><option>束</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">カテゴリ</label>
+      <div class="cat-grid" id="f-cats"></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">メモ（任意）</label>
+      <textarea class="form-input" id="f-note" rows="2" placeholder="ブランド名、サイズなど..." style="resize:none"></textarea>
+    </div>
+    <button class="submit-btn" id="submit-btn" onclick="submitForm()" disabled>リストに追加</button>
+  </div>
+</div>
+
+<!-- CONFIRM DIALOG -->
+<div id="confirm-overlay" onclick="closeConfirm()">
+  <div id="confirm-box" onclick="event.stopPropagation()">
+    <div id="confirm-icon"></div>
+    <div id="confirm-title">リストを移動する</div>
+    <div id="confirm-desc"></div>
+    <div id="confirm-btns">
+      <button class="cnf-btn cnf-cancel" onclick="closeConfirm()">キャンセル</button>
+      <button class="cnf-btn cnf-ok" id="cnf-ok-btn" onclick="doMove()"></button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CATEGORIES = [
+  { id:'vegetable', label:'野菜・果物', emoji:'🥦', color:'#22c55e' },
+  { id:'meat',      label:'肉・魚',    emoji:'🥩', color:'#ef4444' },
+  { id:'dairy',     label:'乳製品',    emoji:'🧀', color:'#f59e0b' },
+  { id:'bakery',    label:'パン・菓子',emoji:'🍞', color:'#f97316' },
+  { id:'drink',     label:'飲料',      emoji:'🥤', color:'#06b6d4' },
+  { id:'frozen',    label:'冷凍食品',  emoji:'🧊', color:'#818cf8' },
+  { id:'other',     label:'その他',    emoji:'📦', color:'#8b5cf6' },
+];
+const LIST_META = {
+  today: { emoji:'🛒', label:'今日の買い物', desc:'今日買うものリスト', color:'#6366f1', accent:'#818cf8' },
+  later: { emoji:'📋', label:'あとで買う',   desc:'ストックや欲しいものリスト', color:'#0ea5e9', accent:'#38bdf8' },
+};
+const KEY = 'shopping_v3';
+
+let items = [];
+let activeList = 'today';
+let activeCat = 'all';
+let showDone = true;
+let sortBy = 'added';
+let revealedId = null;
+let editId = null;
+let moveTarget = null;
+
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || '[]');
+    items = d.map(i => ({ ...i, listType: i.listType || 'today' }));
+  } catch { items = []; }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {} }
+function genId() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+function getCat(id) { return CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length-1]; }
+
+/* ── SWITCH ── */
+function switchList(list) {
+  activeList = list;
+  activeCat = 'all';
+  revealedId = null;
+  document.getElementById('search').value = '';
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.list === list);
+  });
+  const fab = document.getElementById('fab');
+  fab.classList.toggle('later-mode', list === 'later');
+  render();
+}
+function switchToOther() {
+  switchList(activeList === 'today' ? 'later' : 'today');
+}
+
+/* ── FILTER / SORT ── */
+function getFiltered() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  return items
+    .filter(i => {
+      if (i.listType !== activeList) return false;
+      if (!showDone && i.done) return false;
+      if (activeCat !== 'all' && i.category !== activeCat) return false;
+      if (q && !i.name.toLowerCase().includes(q)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name, 'ja');
+      if (sortBy === 'category') return a.category.localeCompare(b.category);
+      return b.addedAt - a.addedAt;
+    });
+}
+
+/* ── RENDER ── */
+function render() {
+  const meta = LIST_META[activeList];
+  const inList = items.filter(i => i.listType === activeList);
+  const pending = inList.filter(i => !i.done).length;
+  const done = inList.filter(i => i.done).length;
+
+  // badges
+  document.getElementById('badge-today').textContent = items.filter(i=>i.listType==='today').length;
+  document.getElementById('badge-later').textContent = items.filter(i=>i.listType==='later').length;
+
+  // header
+  document.getElementById('header-desc').textContent = meta.desc;
+  document.getElementById('header-desc').style.color = meta.accent;
+  document.getElementById('header-count').textContent =
+    pending > 0 ? `${pending}件 未購入` + (done > 0 ? ` · ${done}件 済み` : '')
+    : inList.length === 0 ? '空のリスト' : '✅ すべて完了！' + (done > 0 ? ` (${done}件)` : '');
+
+  // action buttons
+  const btnMove = document.getElementById('btn-move-done');
+  const btnClear = document.getElementById('btn-clear-done');
+  btnMove.style.display = (activeList === 'today' && done > 0) ? '' : 'none';
+  btnClear.style.display = done > 0 ? '' : 'none';
+  document.getElementById('btn-toggle-done').textContent = showDone ? '済み非表示' : '済み表示';
+
+  // categories
+  renderCats(inList);
+
+  // progress
+  const prog = document.getElementById('progress-bar');
+  if (activeList === 'today' && inList.length > 0) {
+    prog.classList.add('show');
+    const pct = Math.round(done / inList.length * 100);
+    document.getElementById('prog-pct').textContent = `${done} / ${inList.length} (${pct}%)`;
+    document.getElementById('prog-fill').style.width = pct + '%';
+  } else {
+    prog.classList.remove('show');
+  }
+
+  // items
+  const filtered = getFiltered();
+  const list = document.getElementById('list');
+  // keep empty + cross-link, remove item wraps
+  document.querySelectorAll('.item-wrap').forEach(el => el.remove());
+
+  const empty = document.getElementById('empty');
+  const cross = document.getElementById('cross-link');
+  if (filtered.length === 0) {
+    empty.classList.add('show');
+    const q = document.getElementById('search').value.trim();
+    document.getElementById('empty-icon').textContent = activeList === 'today' ? '🛒' : '📋';
+    document.getElementById('empty-title').textContent = q ? '商品が見つかりません' : `${meta.label}は空です`;
+    document.getElementById('empty-sub').textContent = !q ? '右下の＋ボタンで追加しましょう' : '';
+  } else {
+    empty.classList.remove('show');
+    filtered.forEach(item => {
+      const el = buildItem(item);
+      list.insertBefore(el, cross);
+    });
+  }
+
+  // cross-list link
+  const other = activeList === 'today' ? 'later' : 'today';
+  const otherCount = items.filter(i => i.listType === other).length;
+  const otherMeta = LIST_META[other];
+  if (otherCount > 0) {
+    cross.classList.add('show');
+    cross.innerHTML = `${otherMeta.emoji} ${otherMeta.label} を見る <span id="cross-badge">${otherCount}</span>`;
+    cross.style.color = otherMeta.accent;
+    cross.style.borderColor = otherMeta.color + '44';
+  } else {
+    cross.classList.remove('show');
+  }
+}
+
+function renderCats(inList) {
+  const wrap = document.getElementById('cats');
+  wrap.innerHTML = '';
+  const allCount = inList.length;
+  const allBtn = document.createElement('button');
+  allBtn.className = 'cat-pill' + (activeCat === 'all' ? ' active' : '');
+  allBtn.style.borderColor = activeCat === 'all' ? '#6366f1' : '';
+  allBtn.style.background = activeCat === 'all' ? '#6366f1' : '';
+  allBtn.style.color = activeCat === 'all' ? '#fff' : '';
+  allBtn.innerHTML = `🛒 すべて <span class="cat-count">${allCount}</span>`;
+  allBtn.onclick = () => { activeCat = 'all'; render(); };
+  wrap.appendChild(allBtn);
+
+  CATEGORIES.forEach(cat => {
+    const cnt = inList.filter(i => i.category === cat.id).length;
+    if (cnt === 0) return;
+    const btn = document.createElement('button');
+    const isActive = activeCat === cat.id;
+    btn.className = 'cat-pill' + (isActive ? ' active' : '');
+    btn.style.borderColor = isActive ? cat.color : '';
+    btn.style.background = isActive ? cat.color : '';
+    btn.style.color = isActive ? '#fff' : '';
+    btn.innerHTML = `${cat.emoji} ${cat.label} <span class="cat-count">${cnt}</span>`;
+    btn.onclick = () => { activeCat = cat.id; render(); };
+    wrap.appendChild(btn);
+  });
+}
+
+function buildItem(item) {
+  const cat = getCat(item.category);
+  const other = activeList === 'today' ? 'later' : 'today';
+  const otherMeta = LIST_META[other];
+  const isRevealed = revealedId === item.id;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'item-wrap';
+
+  // background action
+  const bg = document.createElement('div');
+  bg.className = 'item-actions-bg';
+  bg.innerHTML = `<button class="move-btn" style="background:${otherMeta.color}" onclick="askMove('${item.id}')">${otherMeta.emoji} ${other === 'today' ? '今日に移動' : '後回し'}</button>`;
+  wrap.appendChild(bg);
+
+  // card
+  const card = document.createElement('div');
+  card.className = 'item-card' + (item.done ? ' done' : '') + (isRevealed ? ' revealed' : '');
+
+  // checkbox
+  const chk = document.createElement('button');
+  chk.className = 'chk' + (item.done ? ' checked' : '');
+  if (item.done) {
+    chk.style.setProperty('--chk-color', cat.color);
+    chk.textContent = '✓';
+  }
+  chk.onclick = () => { toggleDone(item.id); };
+  card.appendChild(chk);
+
+  // info
+  const info = document.createElement('div');
+  info.className = 'item-info';
+  const nameRow = document.createElement('div');
+  nameRow.className = 'item-name' + (item.done ? ' done' : '');
+  nameRow.innerHTML = `<span>${cat.emoji}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.name)}</span>`;
+  const meta = document.createElement('div');
+  meta.className = 'item-meta';
+  meta.innerHTML = `<span class="qty-badge" style="background:${cat.color}22;border:1px solid ${cat.color}44;color:${cat.color}">${item.quantity}${item.unit}</span>${item.note ? `<span class="item-note">📝 ${esc(item.note)}</span>` : ''}`;
+  info.appendChild(nameRow);
+  info.appendChild(meta);
+  card.appendChild(info);
+
+  // buttons
+  const btns = document.createElement('div');
+  btns.className = 'item-btns';
+  btns.innerHTML = `
+    <button class="ibtn" onclick="openEdit('${item.id}')">✏️</button>
+    <button class="ibtn more ${isRevealed ? 'open' : ''}" onclick="toggleReveal('${item.id}')">⋯</button>
+    <button class="ibtn del" onclick="deleteItem('${item.id}')">🗑️</button>
+  `;
+  card.appendChild(btns);
+  wrap.appendChild(card);
+  return wrap;
+}
+
+function esc(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ── ACTIONS ── */
+function toggleDone(id) {
+  items = items.map(i => i.id === id ? { ...i, done: !i.done } : i);
+  save(); render();
+}
+function deleteItem(id) {
+  items = items.filter(i => i.id !== id);
+  save(); render();
+}
+function clearDone() {
+  items = items.filter(i => !(i.listType === activeList && i.done));
+  save(); render();
+}
+function moveAllDoneToLater() {
+  items = items.map(i => (i.listType === 'today' && i.done) ? { ...i, listType: 'later', done: false } : i);
+  save(); render();
+}
+function toggleReveal(id) {
+  revealedId = revealedId === id ? null : id;
+  render();
+}
+function toggleShowDone() { showDone = !showDone; render(); }
+function setSort(s) {
+  sortBy = s;
+  document.querySelectorAll('.sort-btn').forEach(b => b.classList.toggle('active', b.dataset.sort === s));
+  render();
+}
+
+/* ── MOVE CONFIRM ── */
+function askMove(id) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  moveTarget = id;
+  const other = activeList === 'today' ? 'later' : 'today';
+  const otherMeta = LIST_META[other];
+  document.getElementById('confirm-icon').textContent = otherMeta.emoji;
+  document.getElementById('confirm-desc').innerHTML = `「<strong>${esc(item.name)}</strong>」を<br><span style="color:${otherMeta.accent};font-weight:700">${otherMeta.label}</span> に移動しますか？`;
+  const ok = document.getElementById('cnf-ok-btn');
+  ok.textContent = '移動する';
+  ok.style.background = `linear-gradient(135deg, ${otherMeta.color}, ${otherMeta.accent})`;
+  ok.style.boxShadow = `0 4px 16px ${otherMeta.color}44`;
+  document.getElementById('confirm-overlay').classList.add('open');
+}
+function doMove() {
+  if (!moveTarget) return;
+  const other = activeList === 'today' ? 'later' : 'today';
+  items = items.map(i => i.id === moveTarget ? { ...i, listType: other, done: false } : i);
+  moveTarget = null; revealedId = null;
+  save(); closeConfirm(); render();
+}
+function closeConfirm() {
+  document.getElementById('confirm-overlay').classList.remove('open');
+}
+
+/* ── ADD / EDIT MODAL ── */
+function buildFormCats(selected) {
+  const wrap = document.getElementById('f-cats');
+  wrap.innerHTML = '';
+  CATEGORIES.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cat-btn' + (cat.id === selected ? ' active' : '');
+    btn.style.background = cat.id === selected ? cat.color : '';
+    btn.style.borderColor = cat.id === selected ? cat.color : '';
+    btn.style.color = cat.id === selected ? '#fff' : '';
+    btn.textContent = cat.emoji + ' ' + cat.label;
+    btn.dataset.catId = cat.id;
+    btn.onclick = () => {
+      document.querySelectorAll('.cat-btn').forEach(b => {
+        const c = getCat(b.dataset.catId);
+        b.classList.remove('active');
+        b.style.background = ''; b.style.borderColor = ''; b.style.color = '';
+      });
+      btn.classList.add('active');
+      btn.style.background = cat.color;
+      btn.style.borderColor = cat.color;
+      btn.style.color = '#fff';
+    };
+    wrap.appendChild(btn);
+  });
+}
+
+function openAdd() {
+  editId = null;
+  const meta = LIST_META[activeList];
+  document.getElementById('modal-title').textContent = '➕ 商品を追加';
+  document.getElementById('modal-sub').textContent = `${meta.emoji} ${meta.label} に追加`;
+  document.getElementById('modal-sub').style.color = meta.accent;
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-qty').value = '1';
+  document.getElementById('f-unit').value = '個';
+  document.getElementById('f-note').value = '';
+  document.getElementById('submit-btn').textContent = 'リストに追加';
+  buildFormCats('other');
+  updateSubmit();
+  document.getElementById('modal-overlay').classList.add('open');
+  setTimeout(() => document.getElementById('f-name').focus(), 120);
+}
+
+function openEdit(id) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  editId = id;
+  document.getElementById('modal-title').textContent = '✏️ 商品を編集';
+  document.getElementById('modal-sub').textContent = '';
+  document.getElementById('f-name').value = item.name;
+  document.getElementById('f-qty').value = item.quantity;
+  document.getElementById('f-unit').value = item.unit;
+  document.getElementById('f-note').value = item.note || '';
+  document.getElementById('submit-btn').textContent = '変更を保存';
+  buildFormCats(item.category);
+  updateSubmit();
+  document.getElementById('modal-overlay').classList.add('open');
+  setTimeout(() => document.getElementById('f-name').focus(), 120);
+}
+
+function updateSubmit() {
+  const name = document.getElementById('f-name').value.trim();
+  document.getElementById('submit-btn').disabled = !name;
+}
+
+function submitForm() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) return;
+  const qty = parseInt(document.getElementById('f-qty').value) || 1;
+  const unit = document.getElementById('f-unit').value;
+  const note = document.getElementById('f-note').value.trim();
+  const activeCatBtn = document.querySelector('.cat-btn.active');
+  const category = activeCatBtn ? activeCatBtn.dataset.catId : 'other';
+
+  if (editId) {
+    items = items.map(i => i.id === editId ? { ...i, name, quantity: qty, unit, note, category } : i);
+  } else {
+    items.push({ id: genId(), name, quantity: qty, unit, note, category, done: false, addedAt: Date.now(), listType: activeList });
+  }
+  save();
+  closeModal();
+  render();
+}
+
+function closeModal(e) {
+  if (e && e.target !== document.getElementById('modal-overlay')) return;
+  document.getElementById('modal-overlay').classList.remove('open');
+}
+
+// close revealed item when tapping elsewhere
+document.addEventListener('click', (e) => {
+  if (revealedId && !e.target.closest('.item-wrap') && !e.target.closest('.ibtn')) {
+    revealedId = null; render();
+  }
+});
+
+/* ── INIT ── */
+load();
+render();
+</script>
+</body>
+</html>
